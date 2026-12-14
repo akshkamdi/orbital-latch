@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Orbital Latch — ISS &amp; Crew Dragon Docking</title>
+  <link rel="icon" href="data:," />
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script>
+    globalThis.tailwind = globalThis.tailwind || {};
+    globalThis.tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            'light-primary': '#00507D',
+            'light-on-primary': '#FFFFFF',
+            'light-primary-container': '#0369A1',
+            'light-secondary': '#904D00',
+            'light-secondary-container': '#FFEDE3',
+            'light-on-secondary-container': '#6E3900',
+            'light-tertiary': '#047857',
+            'light-tertiary-container': '#D1FAE5',
+            'light-on-tertiary-container': '#065F46',
+            'light-error': '#BA1A1A',
+            'light-error-container': '#FEE2E2',
+            'light-on-error-container': '#991B1B',
+            'light-surface': '#FFFFFF',
+            'light-surface-container-lowest': '#FFFFFF',
+            'light-surface-container-low': '#F7F9FE',
+            'light-surface-container': '#F2F3F9',
+            'light-surface-container-highest': '#E0E2E8',
+            'light-on-surface': '#191C20',
+            'light-on-surface-variant': '#40474F',
+            'light-outline-variant': '#DCE3ED',
+          },
+          fontFamily: {
+            'headline': ['"Afacad Flux"', 'sans-serif'],
+            'body': ['"Instrument Sans"', 'sans-serif'],
+            'label': ['"Instrument Sans"', 'sans-serif'],
+            'mono': ['"Spline Sans Mono"', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+  <link href="https://fonts.googleapis.com/css2?family=Afacad+Flux:wght@500;600;700&family=Instrument+Sans:wght@400;500;600;700&family=Spline+Sans+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+  <style>
+    ::selection { background: rgba(3, 105, 161, 0.18); color: #191C20; }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+    #loadingOverlay { transition: opacity 200ms cubic-bezier(0.23, 1, 0.32, 1); }
+    #loadingOverlay.hidden-veil { opacity: 0; pointer-events: none; }
+  </style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+  <div class="min-h-screen flex flex-col gap-6 p-4 lg:p-8 max-w-[1320px] mx-auto">
+
+    <!-- Header -->
+    <header class="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-light-outline-variant">
+      <div class="flex flex-col gap-1">
+        <h1 class="font-headline text-[32px] leading-[38px] font-bold tracking-tight text-light-on-surface">Orbital Latch</h1>
+        <p class="text-[14px] text-light-on-surface-variant">Autonomous Crew Dragon rendezvous and docking with the International Space Station above Earth.</p>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <div class="flex items-center gap-1 bg-light-surface-container-low p-1 rounded-md border border-light-outline-variant" role="group" aria-label="Quick scenarios">
+          <button type="button" data-preset="safe" class="preset-btn px-3 py-1.5 rounded-sm bg-light-surface-container-lowest text-light-primary font-label text-[12px] font-semibold">Safe Dock</button>
+          <button type="button" data-preset="spinning" class="preset-btn px-3 py-1.5 rounded-sm text-light-on-surface-variant font-label text-[12px] font-semibold hover:bg-light-surface-container">Spinning ISS</button>
+          <button type="button" data-preset="glare" class="preset-btn px-3 py-1.5 rounded-sm text-light-on-surface-variant font-label text-[12px] font-semibold hover:bg-light-surface-container">High Glare</button>
+          <button type="button" data-preset="drifting" class="preset-btn px-3 py-1.5 rounded-sm text-light-on-surface-variant font-label text-[12px] font-semibold hover:bg-light-surface-container">Drifting Orbit</button>
+        </div>
+
+        <span id="status-badge" role="status" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-light-tertiary-container text-light-on-tertiary-container">
+          <span id="status-dot" class="w-2 h-2 rounded-full bg-light-tertiary"></span>
+          <span id="status-text" class="font-label text-[12px] font-semibold">Ready</span>
+        </span>
+      </div>
+    </header>
+
+    <!-- Main 2-Zone Workspace -->
+    <main class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+      <!-- Left 8 Columns: 3D Earth + ISS + Crew Dragon Stage -->
+      <section class="lg:col-span-8 flex flex-col gap-4">
+        <article class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-4 flex flex-col gap-4">
+          <div class="relative w-full h-[460px] bg-[#04070E] rounded-sm overflow-hidden border border-light-outline-variant">
+            <div id="canvas3d" class="w-full h-full"></div>
+
+            <div id="loadingOverlay" class="absolute inset-0 z-20 bg-[#04070E]/75 backdrop-blur-sm flex flex-col items-center justify-center gap-3 text-white text-[13px]">
+              <div class="w-6 h-6 rounded-full border-2 border-white/20 border-t-[#94CCFF] animate-spin"></div>
+              <span id="loadingText">Simulating 3D orbital approach…</span>
+            </div>
+
+            <!-- Top HUD -->
+            <div class="absolute top-3 left-3 right-3 flex flex-wrap items-center justify-between gap-2 pointer-events-none z-10">
+              <div class="pointer-events-auto flex items-center gap-3 bg-[#0B0F17]/80 backdrop-blur-md border border-white/10 rounded px-3 py-1.5 text-[11px] text-[#E0E2E8]">
+                <span class="flex items-center gap-1.5"><i class="w-2 h-2 rounded-full bg-[#38bdf8] inline-block"></i>Actual path</span>
+                <span class="flex items-center gap-1.5"><i class="w-2 h-2 rounded-full bg-[#fbbf24] inline-block"></i>Nav estimate</span>
+                <span class="flex items-center gap-1.5"><i class="w-2 h-2 rounded-full bg-[#f43f5e] inline-block"></i>IDA port</span>
+                <span class="flex items-center gap-1.5"><i class="w-2 h-2 rounded-full bg-[#34d399] inline-block"></i>Draco thrust</span>
+              </div>
+              <div class="pointer-events-auto flex items-center gap-1 bg-[#0B0F17]/80 backdrop-blur-md border border-white/10 rounded p-1">
+                <button type="button" class="cam-btn px-2.5 py-1 rounded-sm text-[11px] font-medium bg-white/15 text-white" data-cam="iso">3D View</button>
+                <button type="button" class="cam-btn px-2.5 py-1 rounded-sm text-[11px] font-medium text-[#C0C7D1] hover:text-white" data-cam="top">Top</button>
+                <button type="button" class="cam-btn px-2.5 py-1 rounded-sm text-[11px] font-medium text-[#C0C7D1] hover:text-white" data-cam="target">ISS Port</button>
+                <button type="button" class="cam-btn px-2.5 py-1 rounded-sm text-[11px] font-medium text-[#C0C7D1] hover:text-white" data-cam="chaser">Follow Dragon</button>
+                <button type="button" class="cam-btn px-2.5 py-1 rounded-sm text-[11px] font-medium text-[#C0C7D1] hover:text-white" data-cam="coas">Dragon Nose (COAS)</button>
+              </div>
+            </div>
+
+            <!-- Aerospace COAS Reticle & Live Approach HUD -->
+            <div id="coasHud" class="hidden absolute inset-0 pointer-events-none z-10 flex items-center justify-center">
+              <svg viewBox="0 0 240 240" class="w-[210px] h-[210px] opacity-85">
+                <circle cx="120" cy="120" r="88" fill="none" stroke="#38bdf8" stroke-width="1" stroke-dasharray="4 4" opacity="0.55" />
+                <circle cx="120" cy="120" r="46" fill="none" stroke="#38bdf8" stroke-width="1.2" opacity="0.75" />
+                <circle cx="120" cy="120" r="14" fill="none" stroke="#34d399" stroke-width="1.4" opacity="0.9" />
+                <line x1="120" y1="18" x2="120" y2="96" stroke="#38bdf8" stroke-width="1.1" opacity="0.7" />
+                <line x1="120" y1="144" x2="120" y2="222" stroke="#38bdf8" stroke-width="1.1" opacity="0.7" />
+                <line x1="18" y1="120" x2="96" y2="120" stroke="#38bdf8" stroke-width="1.1" opacity="0.7" />
+                <line x1="144" y1="120" x2="222" y2="120" stroke="#38bdf8" stroke-width="1.1" opacity="0.7" />
+              </svg>
+            </div>
+            <div id="hudTelemetry" class="absolute bottom-16 left-3 z-10 pointer-events-none flex flex-col gap-1 bg-[#0B0F17]/75 backdrop-blur-md border border-white/10 rounded px-2.5 py-2 text-[11px] font-mono text-[#E0E2E8] tabular-nums">
+              <div class="flex items-center justify-between gap-4"><span class="text-[#94A3B8]">RNG ρ</span><strong id="hud-range" class="text-[#38bdf8]">—</strong></div>
+              <div class="flex items-center justify-between gap-4"><span class="text-[#94A3B8]">RATE ρ̇</span><strong id="hud-rate" class="text-[#34d399]">—</strong></div>
+              <div class="flex items-center justify-between gap-4"><span class="text-[#94A3B8]">LAT ERR</span><strong id="hud-lat" class="text-[#fbbf24]">—</strong></div>
+              <div class="flex items-center justify-between gap-4"><span class="text-[#94A3B8]">ATT ERR</span><strong id="hud-att-err" class="text-[#34d399]">—</strong></div>
+              <div class="flex items-center justify-between gap-4"><span class="text-[#94A3B8]">RW SAT %</span><strong id="hud-rw-sat" class="text-[#E0E2E8]">—</strong></div>
+              <div class="flex items-center justify-between gap-4"><span class="text-[#94A3B8]">SENSOR MODE</span><span id="hud-sensor" class="px-1.5 py-0.5 rounded text-[10px] font-semibold tracking-wide bg-white/10 text-[#E0E2E8] border border-white/15">—</span></div>
+              <div class="flex items-center justify-between gap-4 pt-0.5 border-t border-white/10"><span class="text-[#94A3B8]">GATE</span><strong id="hud-status" class="text-white">READY</strong></div>
+            </div>
+
+            <!-- Bottom Playback Bar -->
+            <div class="absolute bottom-3 left-3 right-3 z-10 bg-[#0B0F17]/85 backdrop-blur-md border border-white/10 rounded-md px-3 py-2 flex items-center gap-3">
+              <button type="button" id="playBtn" class="px-3 py-1 rounded-sm bg-white text-[#191C20] text-[12px] font-semibold">Pause</button>
+              <button type="button" id="resetBtn" class="px-2.5 py-1 rounded-sm bg-white/10 text-white text-[12px] font-medium hover:bg-white/20">Restart</button>
+              <input type="range" id="scrubber" min="0" max="100" value="0" class="flex-1 h-1.5 rounded-full bg-white/20 accent-[#94CCFF] cursor-pointer" />
+              <span id="mTime" class="font-mono text-[12px] text-[#E0E2E8] min-w-[54px] text-right tabular-nums">0.0 s</span>
+              <select id="speedSelect" aria-label="Playback speed" class="bg-white/10 text-white border-0 rounded-sm px-2 py-1 text-[12px] font-mono">
+                <option value="1" class="text-black">1×</option>
+                <option value="4" selected class="text-black">4×</option>
+                <option value="12" class="text-black">12×</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- 3 Primary Readouts -->
+          <div class="grid grid-cols-3 gap-4 pt-3 border-t border-light-outline-variant">
+            <div class="flex flex-col gap-0.5">
+              <span class="font-label text-[12px] font-semibold text-light-on-surface-variant">Distance to ISS port</span>
+              <span id="telem-range" class="font-headline text-[24px] leading-[30px] font-semibold text-light-on-surface tabular-nums">—</span>
+            </div>
+            <div class="flex flex-col gap-0.5">
+              <span class="font-label text-[12px] font-semibold text-light-on-surface-variant">Approach speed</span>
+              <span id="telem-speed" class="font-headline text-[24px] leading-[30px] font-semibold text-light-on-surface tabular-nums">—</span>
+            </div>
+            <div class="flex flex-col gap-0.5">
+              <span class="font-label text-[12px] font-semibold text-light-on-surface-variant">Latch status</span>
+              <span id="telem-latch" class="font-headline text-[24px] leading-[30px] font-semibold text-light-primary tabular-nums">Ready</span>
+            </div>
+          </div>
+
+          <!-- Secondary Engineering Readouts -->
+          <div class="grid grid-cols-3 gap-4 pt-3 border-t border-light-outline-variant text-[12px]">
+            <div class="flex justify-between"><span class="text-light-on-surface-variant">Fuel used (Δv)</span><strong id="mDv" class="font-mono tabular-nums">—</strong></div>
+            <div class="flex justify-between"><span class="text-light-on-surface-variant">Navigation 3σ</span><strong id="mSigma" class="font-mono tabular-nums">—</strong></div>
+            <div class="flex justify-between"><span class="text-light-on-surface-variant">Outliers blocked</span><strong id="mRejects" class="font-mono tabular-nums">—</strong></div>
+          </div>
+        </article>
+      </section>
+
+      <!-- Right 4 Columns: Easy Controls with Descriptions -->
+      <aside class="lg:col-span-4 flex flex-col gap-4">
+        <article class="bg-light-surface-container-low border border-light-outline-variant rounded-md p-6 flex flex-col gap-4">
+          <header class="flex flex-col gap-1">
+            <h2 class="font-headline text-[18px] leading-[24px] font-semibold text-light-on-surface">Simulation Controls</h2>
+            <p class="text-[13px] text-light-on-surface-variant">Change any setting below and click Launch.</p>
+          </header>
+
+          <!-- Autopilot Method -->
+          <div class="flex flex-col gap-1">
+            <span class="font-label text-[13px] font-semibold text-light-on-surface">Autopilot method</span>
+            <div class="grid grid-cols-3 gap-1 bg-light-surface-container p-1 rounded border border-light-outline-variant">
+              <button type="button" class="seg-btn py-1.5 rounded-sm text-[12px] font-semibold bg-light-surface-container-lowest text-light-primary shadow-sm" data-law="lqr">Smooth (LQR)</button>
+              <button type="button" class="seg-btn py-1.5 rounded-sm text-[12px] font-semibold text-light-on-surface-variant" data-law="glideslope">Safe (Glide)</button>
+              <button type="button" class="seg-btn py-1.5 rounded-sm text-[12px] font-semibold text-light-on-surface-variant" data-law="smc">Robust (SMC)</button>
+            </div>
+            <span id="lawNote" class="text-[11.5px] text-light-on-surface-variant">LQR balances fuel savings with a smooth trajectory.</span>
+          </div>
+
+          <!-- Navigation Filter -->
+          <div class="flex flex-col gap-1">
+            <span class="font-label text-[13px] font-semibold text-light-on-surface">Navigation filter</span>
+            <div class="grid grid-cols-2 gap-1 bg-light-surface-container p-1 rounded border border-light-outline-variant" role="group" aria-label="Navigation filter">
+              <button type="button" class="nav-seg-btn py-1.5 rounded-sm text-[12px] font-semibold bg-light-surface-container-lowest text-light-primary shadow-sm" data-nav="mekf15">MEKF15</button>
+              <button type="button" class="nav-seg-btn py-1.5 rounded-sm text-[12px] font-semibold text-light-on-surface-variant" data-nav="ekf9">EKF9</button>
+            </div>
+            <span id="navNote" class="text-[11.5px] text-light-on-surface-variant">15-state IMU strapdown MEKF with gyro/accel bias &amp; GPS/LIDAR/VBS handover.</span>
+          </div>
+
+          <!-- Approach Direction -->
+          <label class="flex flex-col gap-1">
+            <span class="font-label text-[13px] font-semibold text-light-on-surface">Starting direction</span>
+            <select id="orientSelect" class="w-full rounded border-light-outline-variant bg-light-surface-container-lowest text-[13px] font-medium text-light-on-surface py-2 px-3">
+              <option value="diagonal" selected>Diagonal 3D approach</option>
+              <option value="behind">Behind ISS (along orbit)</option>
+              <option value="above">Above ISS (higher orbit)</option>
+              <option value="side">Side offset (out-of-plane)</option>
+            </select>
+            <span class="text-[11.5px] text-light-on-surface-variant">Where Crew Dragon begins relative to the ISS.</span>
+          </label>
+
+          <!-- Slider 1: Approach Distance -->
+          <label class="flex flex-col gap-1">
+            <div class="flex items-center justify-between">
+              <span class="font-label text-[13px] font-semibold text-light-on-surface">Approach distance</span>
+              <span id="val-distance" class="font-mono text-[13px] font-medium text-light-primary tabular-nums">80 m</span>
+            </div>
+            <input id="input-distance" type="range" min="30" max="140" value="80" step="5" class="w-full h-2 rounded-full bg-light-surface-container-highest accent-light-primary cursor-pointer" />
+            <span class="text-[11.5px] text-light-on-surface-variant">Starting separation from the docking port.</span>
+          </label>
+
+          <!-- Slider 2: Target Spin -->
+          <label class="flex flex-col gap-1">
+            <div class="flex items-center justify-between">
+              <span class="font-label text-[13px] font-semibold text-light-on-surface">ISS spin speed</span>
+              <span id="val-tumble" class="font-mono text-[13px] font-medium text-light-primary tabular-nums">0.5 deg/s</span>
+            </div>
+            <input id="input-tumble" type="range" min="0" max="3.0" value="0.5" step="0.1" class="w-full h-2 rounded-full bg-light-surface-container-highest accent-light-primary cursor-pointer" />
+            <span class="text-[11.5px] text-light-on-surface-variant">Rotation rate of the target docking port.</span>
+          </label>
+
+          <!-- Slider 3: Solar Glare -->
+          <label class="flex flex-col gap-1">
+            <div class="flex items-center justify-between">
+              <span class="font-label text-[13px] font-semibold text-light-on-surface">Solar glare (dropouts)</span>
+              <span id="val-glare" class="font-mono text-[13px] font-medium text-light-secondary tabular-nums">5%</span>
+            </div>
+            <input id="input-glare" type="range" min="0" max="30" value="5" step="1" class="w-full h-2 rounded-full bg-light-surface-container-highest accent-light-secondary cursor-pointer" />
+            <span class="text-[11.5px] text-light-on-surface-variant">Chance the LIDAR misses a frame due to sunlight.</span>
+          </label>
+
+          <!-- Physics & PIL Toggles -->
+          <div class="flex flex-col gap-2 pt-1">
+            <label class="inline-flex items-center gap-2 text-[12.5px] text-light-on-surface-variant cursor-pointer">
+              <input id="j2Check" type="checkbox" class="rounded border-light-outline-variant text-light-primary" />
+              <span>Include Earth bulge gravity (J2 perturbation)</span>
+            </label>
+            <label class="inline-flex items-center gap-2 text-[12.5px] text-light-on-surface-variant cursor-pointer">
+              <input id="dofCheck" type="checkbox" checked class="rounded border-light-outline-variant text-light-primary" />
+              <span>6-DOF rigid-body attitude &amp; reaction wheels</span>
+            </label>
+            <label class="inline-flex items-center gap-2 text-[12.5px] text-light-on-surface-variant cursor-pointer">
+              <input id="pilCheck" type="checkbox" class="rounded border-light-outline-variant text-light-primary" />
+              <span>C++17 zero-heap PIL flight loop</span>
+            </label>
+          </div>
+
+          <!-- Actions -->
+          <div class="flex items-center gap-2 pt-3 border-t border-light-outline-variant">
+            <button id="btn-launch" type="button" class="flex-1 px-5 py-2.5 rounded bg-light-primary text-light-on-primary font-label text-[14px] font-semibold hover:bg-light-primary-container active:scale-[0.99] transition-colors">
+              Launch
+            </button>
+            <button id="btn-compare" type="button" class="px-4 py-2.5 rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-label text-[13px] font-semibold hover:bg-light-surface-container active:scale-[0.99] transition-colors">
+              Compare 3
+            </button>
+          </div>
+
+          <p id="outcome-summary" class="text-[13px] leading-[19px] text-light-on-surface-variant">
+            Ready to launch 100 Hz 6-DOF orbital physics &amp; 15-state MEKF navigation.
+          </p>
+        </article>
+      </aside>
+    </main>
+
+    <!-- Live Flight Data Charts -->
+    <section class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+      <div class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-4 flex flex-col gap-2">
+        <div class="flex items-center justify-between">
+          <h3 class="font-headline text-[16px] font-semibold">Distance &amp; Speed</h3>
+          <span class="text-[11px] text-light-on-surface-variant">Blue: m · Green: cm/s</span>
+        </div>
+        <canvas id="chartRange" class="w-full h-[155px] block"></canvas>
+      </div>
+
+      <div class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-4 flex flex-col gap-2">
+        <div class="flex items-center justify-between">
+          <h3 class="font-headline text-[16px] font-semibold">Navigation Accuracy</h3>
+          <span class="text-[11px] text-light-on-surface-variant">Amber: Error · Red: 3σ</span>
+        </div>
+        <canvas id="chartEkf" class="w-full h-[155px] block"></canvas>
+      </div>
+
+      <div class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-4 flex flex-col gap-2">
+        <div class="flex items-center justify-between">
+          <h3 class="font-headline text-[16px] font-semibold">Outlier Sensor Filter</h3>
+          <span class="text-[11px] text-light-on-surface-variant">Teal: NIS · Red: 3-DOF Gate 14.16</span>
+        </div>
+        <canvas id="chartNis" class="w-full h-[155px] block"></canvas>
+      </div>
+    </section>
+
+    <!-- Autopilot Comparison Table -->
+    <section id="compareCard" class="hidden bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-5">
+      <h3 class="font-headline text-[18px] font-semibold mb-3">Autopilot Comparison</h3>
+      <div id="extraBody"></div>
+    </section>
+  </div>
+
+  <script type="module" src="app.js?v=16"></script>
+</body>
+</html>

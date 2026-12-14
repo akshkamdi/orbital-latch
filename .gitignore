@@ -1,0 +1,24 @@
+# Python virtual environments & caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+*.egg-info/
+dist/
+build/
+
+# C++ / CMake build artifacts
+cpp/build/
+cpp/build_cmake/
+*.exe
+*.o
+*.obj
+*.specs
+
+# IDE & OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
